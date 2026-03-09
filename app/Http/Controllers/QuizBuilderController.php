@@ -18,6 +18,19 @@ class QuizBuilderController extends Controller
     {
     }
 
+    public function dashboard(): View
+    {
+        $quizCount = Quiz::query()->count();
+        $questionCount = DB::table('questions')->count();
+        $recentQuizzes = Quiz::query()->latest()->limit(5)->get();
+
+        return view('dashboard.index', [
+            'quizCount' => $quizCount,
+            'questionCount' => $questionCount,
+            'recentQuizzes' => $recentQuizzes,
+        ]);
+    }
+
     public function index(): View
     {
         return view('quiz-builder.index', [
@@ -31,12 +44,21 @@ class QuizBuilderController extends Controller
         ]);
     }
 
+    public function show(Quiz $quiz): View
+    {
+        $quiz->load(['questions.options', 'questions.matchingPairs']);
+
+        return view('quiz-builder.show', [
+            'quiz' => $quiz,
+        ]);
+    }
+
     public function store(StoreQuizRequest $request): RedirectResponse
     {
-        DB::transaction(function () use ($request): void {
+        $quiz = DB::transaction(function () use ($request): Quiz {
             $quiz = Quiz::create($request->safe()->only(['title', 'description', 'subject', 'grade_level']));
 
-            foreach ($request->validated('questions') as $index => $questionData) {
+            foreach ($request->validated('questions') as $questionData) {
                 $question = $quiz->questions()->create([
                     'type' => $questionData['type'],
                     'prompt' => $questionData['prompt'],
@@ -61,9 +83,11 @@ class QuizBuilderController extends Controller
                     ]);
                 }
             }
+
+            return $quiz;
         });
 
-        return back()->with('status', 'Bank soal berhasil disimpan.');
+        return redirect()->route('quiz-builder.show', $quiz)->with('status', 'Bank soal berhasil disimpan.');
     }
 
     public function generate(Request $request): JsonResponse
